@@ -82,7 +82,7 @@ class DashboardActivity : ComponentActivity() {
         moon = MoonWidget(this)
         if (savedInstanceState == null) moon.cancel()
         selectedCalendars = if (prefs.contains("calendars")) prefs.getStringSet("calendars", emptySet())?.toSet() else null
-        favorites = prefs.getString("favorites", null)?.split("|") ?: defaultFavorites
+        favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { chooseCalendars = false; chooseApps = false }
         })
@@ -365,7 +365,8 @@ class DashboardActivity : ComponentActivity() {
             } }, dismissButton = { Action("取消") { chooseCalendars = false } })
     }
     @Composable private fun AppPicker() {
-        var chosen by remember { mutableStateOf(favorites) }
+        val installedPkgs = remember(apps) { apps.map { it.packageName }.toSet() }
+        var chosen by remember(favorites, installedPkgs) { mutableStateOf(favorites.filter { it in installedPkgs }) }
         AlertDialog(onDismissRequest = { chooseApps = false }, title = { Text("我的 APP（最多六個）") },
             text = { Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
                 apps.forEach { app -> Row(verticalAlignment = Alignment.CenterVertically) {
