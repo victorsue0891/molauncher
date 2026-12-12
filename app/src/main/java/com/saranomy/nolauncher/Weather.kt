@@ -22,13 +22,21 @@ data class WeatherCity(val name: String, val latitude: Double, val longitude: Do
     }
 }
 
-data class WeatherForecast(val cityKey: String, val date: LocalDate, val low: Double, val high: Double, val code: Int, val fetchedAt: Long)
+data class WeatherForecast(
+    val cityKey: String,
+    val date: LocalDate,
+    val temp: Double,
+    val low: Double,
+    val high: Double,
+    val code: Int,
+    val fetchedAt: Long
+)
 enum class WeatherKind(val label: String) {
     SUN("晴"), PARTLY_CLOUDY("晴時多雲"), CLOUD("陰"), FOG("霧"), DRIZZLE("毛毛雨"),
     RAIN("雨"), FREEZING_RAIN("凍雨"), SNOW("雪"), THUNDER("雷雨"), UNKNOWN("未知")
 }
 object WeatherRules {
-    const val CACHE_MS = 60 * 60 * 1000L
+    const val CACHE_MS = 30 * 60 * 1000L
     fun kind(code: Int): WeatherKind = when (code) {
         0, 1 -> WeatherKind.SUN
         2 -> WeatherKind.PARTLY_CLOUDY
@@ -42,7 +50,8 @@ object WeatherRules {
         else -> WeatherKind.UNKNOWN
     }
     fun usable(data: WeatherForecast?, city: WeatherCity, now: Long): Boolean = data != null &&
-        data.cityKey == city.key && data.date == city.today(now) && data.low.isFinite() && data.high.isFinite() && data.low <= data.high
+        data.cityKey == city.key && data.date == city.today(now) &&
+        data.temp.isFinite() && data.low.isFinite() && data.high.isFinite() && data.low <= data.high
     fun shouldFetch(data: WeatherForecast?, city: WeatherCity, now: Long, lastAttempt: Long, force: Boolean): Boolean {
         val sinceAttempt = now - lastAttempt
         if (lastAttempt != 0L && sinceAttempt >= 0 && sinceAttempt < if (force) 10_000 else 15 * 60_000) return false
@@ -56,12 +65,26 @@ class WeatherRepository(context: Context) {
     fun saveCity(city: WeatherCity) { prefs.edit().putString("city", encodeCity(city).toString()).apply() }
     fun cached(city: WeatherCity): WeatherForecast? = runCatching {
         val j = JSONObject(prefs.getString("forecast:${city.key}", "")!!)
-        WeatherForecast(city.key, LocalDate.parse(j.getString("date")), j.getDouble("low"), j.getDouble("high"), j.getInt("code"), j.getLong("fetchedAt"))
+        WeatherForecast(
+            city.key,
+            LocalDate.parse(j.getString("date")),
+            j.getDouble("temp"),
+            j.getDouble("low"),
+            j.getDouble("high"),
+            j.getInt("code"),
+            j.getLong("fetchedAt")
+        )
     }.getOrNull()
 
     fun forecast(city: WeatherCity): WeatherForecast {
+        // Query Open-Meteo `current` weather rather than `daily.weather_code`,
+        // because Open-Meteo's daily weather_code reports max(hourly) across 24h
+        // and turns the entire day rainy if any single nocturnal hour has drizzle.
         val json = get("https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}" +
-            "&daily=temperature_2m_min,temperature_2m_max,weather_code&temperature_unit=celsius&timezone=${encode(city.zone)}&forecast_days=2")
+            "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=${encode(city.zone)}&forecast_days=2")
+        val current = json.getJSONObject("current")
+        val temp = current.getDouble("temperature_2m")
+        val code = current.getInt("weather_code")
         val daily = json.getJSONObject("daily")
         val dates = daily.getJSONArray("time")
         val now = System.currentTimeMillis()
@@ -70,10 +93,10 @@ class WeatherRepository(context: Context) {
             ?: throw IOException("Missing forecast for selected city's current day")
         val low = daily.getJSONArray("temperature_2m_min").getDouble(index)
         val high = daily.getJSONArray("temperature_2m_max").getDouble(index)
-        val data = WeatherForecast(city.key, today, low, high, daily.getJSONArray("weather_code").getInt(index), now)
-        if (!WeatherRules.usable(data, city, now)) throw IOException("Invalid daily temperatures")
-        prefs.edit().putString("forecast:${city.key}", JSONObject().put("date", today.toString()).put("low", low)
-            .put("high", high).put("code", data.code).put("fetchedAt", now).toString()).apply()
+        val data = WeatherForecast(city.key, today, temp, low, high, code, now)
+        if (!WeatherRules.usable(data, city, now)) throw IOException("Invalid weather data")
+        prefs.edit().putString("forecast:${city.key}", JSONObject().put("date", today.toString()).put("temp", temp)
+            .put("low", low).put("high", high).put("code", data.code).put("fetchedAt", now).toString()).apply()
         return data
     }
 

@@ -72,21 +72,22 @@ fun WeatherPanel(now: ZonedDateTime, refreshToken: Int, modifier: Modifier = Mod
             val kind = WeatherRules.kind(today.code)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeatherIcon(kind, Modifier.size(32.dp))
-                Text("${today.low.roundToInt()}–${today.high.roundToInt()}°C", fontSize = 25.sp, fontWeight = FontWeight.Medium)
-                Text(kind.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("${today.temp.roundToInt()}°C", fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                Text(kind.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         } else Text(if (loading) "讀取天氣…" else "天氣暫無資料", fontSize = 19.sp, modifier = Modifier.padding(vertical = 3.dp))
         val stale = today != null && (failed || time - today.fetchedAt >= WeatherRules.CACHE_MS)
         val updated = today?.let { Instant.ofEpochMilli(it.fetchedAt).atZone(now.zone).format(DateTimeFormatter.ofPattern("HH:mm")) }
+        val range = today?.let { "${it.low.roundToInt()}–${it.high.roundToInt()}°" }
         val label = when {
-            today != null && stale -> "快取 $updated"
-            today != null -> "今日預報 $updated"
+            today != null && stale -> "$range · 快取 $updated"
+            today != null -> "$range · 現在天氣 $updated"
             failed -> "更新失敗，稍後重試"
-            else -> "今日預報"
+            else -> "現在天氣"
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$label · ", fontSize = 10.sp, color = Color.DarkGray)
-            Text("Open-Meteo", fontSize = 10.sp, color = Color.DarkGray,
+            Text("$label · ", fontSize = 10.sp, color = Color.DarkGray, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text("Open-Meteo", fontSize = 10.sp, color = Color.DarkGray, maxLines = 1,
                 modifier = Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) } })
         }
     }
@@ -131,7 +132,7 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
                     Text(city.region, fontSize = 12.sp, color = Color.DarkGray)
                 }
             }
-            Text("顯示所選城市當地日期的預報。資料：Open-Meteo；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
+            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("關閉", color = Color.Black) } })
 }

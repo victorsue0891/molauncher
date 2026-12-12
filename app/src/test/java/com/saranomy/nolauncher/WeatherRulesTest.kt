@@ -8,7 +8,7 @@ import java.time.Instant
 class WeatherRulesTest {
     private val city = WeatherCity.TAIPEI
     private val now = Instant.parse("2026-12-03T05:00:00Z").toEpochMilli()
-    private fun data() = WeatherForecast(city.key, city.today(now), 17.2, 28.9, 45, now)
+    private fun data() = WeatherForecast(city.key, city.today(now), 22.4, 17.2, 28.9, 45, now)
 
     @Test fun sameDayFreshCacheDoesNotFetchButExpiredDoes() {
         assertFalse(WeatherRules.shouldFetch(data(), city, now + 1000, 0, false))
@@ -31,6 +31,8 @@ class WeatherRulesTest {
         assertTrue(WeatherRules.shouldFetch(null, city, now, now - 900000, false))
     }
     @Test fun invalidValuesAndClockRollbackInvalidateCache() {
+        assertTrue(WeatherRules.usable(data().copy(temp = 16.5), city, now))
+        assertFalse(WeatherRules.usable(data().copy(temp = Double.NaN), city, now))
         assertFalse(WeatherRules.usable(data().copy(low = Double.NaN), city, now))
         assertFalse(WeatherRules.usable(data().copy(low = 30.0), city, now))
         assertTrue(WeatherRules.shouldFetch(data(), city, now - 1000, now, false))
